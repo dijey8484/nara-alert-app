@@ -38,7 +38,7 @@
   .chip.ex { background: var(--red-bg); color: var(--red); }
   .chip.new { outline: 2px dashed currentColor; outline-offset: -2px; }
   .add { display: flex; gap: 8px; }
-  input[type=text], input[type=password] { flex: 1; min-width: 0; font: inherit; padding: 12px 14px; border: 1.5px solid var(--line);
+  input[type=text], input[type=password], input[type=number] { flex: 1; min-width: 0; font: inherit; padding: 12px 14px; border: 1.5px solid var(--line);
           border-radius: 12px; background: #fafafb; outline: none; }
   input:focus { border-color: var(--brand); background: #fff; }
   .btn { font: inherit; font-weight: 700; border: 0; border-radius: 12px; padding: 12px 16px; cursor: pointer;
@@ -90,6 +90,19 @@
   a { color: var(--blue); }
   .acts { display: flex; gap: 6px; flex-shrink: 0; }
   .acts .btn { padding: 8px 12px; font-size: 14px; }
+  .amt { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .amt label { width: 64px; font-size: 14px; color: var(--sub); flex-shrink: 0; }
+  .amt input { flex: 1; min-width: 0; font: inherit; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 12px; background: #fafafa; outline: none; }
+  .amt span { font-size: 14px; color: var(--sub); }
+  .filters { display: flex; gap: 6px; overflow-x: auto; margin: 0 0 12px; padding-bottom: 2px; }
+  .filters button { flex-shrink: 0; border: 1.5px solid var(--line); background: #fff; border-radius: 999px; padding: 7px 12px; font: inherit; font-size: 13px; font-weight: 600; color: var(--sub); }
+  .filters button.on { border-color: var(--brand); color: var(--brand); background: #fff5f6; }
+  .notice-item { padding: 14px 0; border-top: 1px solid var(--line); }
+  .notice-item:first-of-type { border-top: 0; padding-top: 4px; }
+  .notice-item .badge { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; margin-right: 4px; }
+  .notice-item a { display: block; color: var(--ink); font-weight: 700; font-size: 15px; text-decoration: none; margin: 6px 0 4px; line-height: 1.4; }
+  .notice-item .meta { font-size: 13px; color: var(--sub); line-height: 1.6; }
+  .notice-item .win { font-size: 13px; color: #7e3af2; font-weight: 700; }
 </style>
 </head>
 <body>
@@ -105,7 +118,8 @@
 <main id="app"></main>
 <div class="savebar" id="savebar"><button class="btn block brand" id="saveBtn">변경사항 저장</button></div>
 <nav id="nav" class="hidden">
-  <button data-tab="keywords" class="on"><span class="ic">🔎</span>검색어</button>
+  <button data-tab="notices" class="on"><span class="ic">📋</span>공고</button>
+  <button data-tab="keywords"><span class="ic">🔎</span>검색어</button>
   <button data-tab="friends"><span class="ic">👥</span>친구</button>
   <button data-tab="settings"><span class="ic">⚙️</span>설정</button>
 </nav>
@@ -118,7 +132,7 @@ const KAKAO_REST_KEY = "4b2290548f651f9997c653441792e971";  // 카카오 로그�
 const APP_URL = location.origin + location.pathname;
 const SLOTS = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [i + 2, `${i + 2} 지인${i + 1}`]));  // 지인 최대 20명
 const TOKEN_KEY = "nara_gh_token";
-const APP_VERSION = "2026-12-20.134702";  // 고칠 때마다 version.json과 같이 올린다 (bump-version.sh)
+const APP_VERSION = "2026-12-20.135811";  // 고칠 때마다 version.json과 같이 올린다 (bump-version.sh)
 
 const $app = document.getElementById("app");
 const params = new URLSearchParams(location.search);
@@ -240,6 +254,59 @@ function viewSetup(after) {
 
 // ───────────── 화면: 검색어 ─────────────
 let filters = null, filtersSha = null, dirty = false;
+function fmtWon(n) {
+  if (!n) return "";
+  return n >= 1e8 ? (n / 1e8).toFixed(2).replace(/\.?0+$/, "") + "억원" : Math.round(n / 1e4).toLocaleString() + "만원";
+}
+function amountHint() {
+  const lo = filters.min_amount || 0, hi = filters.max_amount || 0;
+  if (lo && hi && lo > hi) return "⚠️ 최소가 최대보다 커요. 이대로면 금액이 공개된 공고는 모두 빠져요.";
+  if (lo && hi) return `👉 ${fmtWon(lo)} ~ ${fmtWon(hi)} 공고만 알려요`;
+  if (lo) return `👉 ${fmtWon(lo)} 이상 공고만 알려요`;
+  if (hi) return `👉 ${fmtWon(hi)} 이하 공고만 알려요`;
+  return "👉 지금은 금액 조건 없이 모두 알려요";
+}
+
+// ───────────── 화면: 공고 (최근 알림) ─────────────
+const TAGS = {
+  d3: ["🔴 마감3일전", "#c81e1e", "#fdecec"], new: ["🆕 신규공고", "#1a56db", "#e8f0fe"],
+  prespec: ["📋 사전규격", "#0e7c3a", "#e6f4ea"], result: ["🏆 낙찰결과", "#7e3af2", "#f1ebfe"],
+};
+let noticeFilter = "all";
+async function viewNotices() {
+  $app.innerHTML = `<div class="card center"><span class="spinner dark"></span>불러오는 중…</div>`;
+  let list = [];
+  try { ({ data: list } = await readJson("data/recent.json")); }
+  catch (e) { if (e.status !== 404) return showLoadError(e); }
+  if (!Array.isArray(list)) list = [];
+  const counts = { all: list.length };
+  for (const x of list) counts[x.tag] = (counts[x.tag] || 0) + 1;
+  const shown = list.filter(x => noticeFilter === "all" || x.tag === noticeFilter);
+  const safeUrl = u => /^https:\/\//.test(u || "") ? u : "https://www.g2b.go.kr";
+  const item = x => {
+    const [label, color, bg] = TAGS[x.tag] || ["알림", "#666", "#eee"];
+    const r = x.result;
+    const info = r
+      ? `<div class="win">낙찰: ${esc(r.winner)} · ${esc(fmtWon(r.win_amount) || "금액 미공개")}${r.rate ? ` (${Number(r.rate).toFixed(1)}%)` : ""}${r.bidders ? ` · 참여 ${r.bidders}개사` : ""}</div>`
+      : `<div class="meta">${esc(fmtWon(x.amount) || "금액 미공개")} · <b style="color:#c81e1e">${x.tag === "prespec" ? "의견마감" : "마감"} ${esc((x.close || "-").slice(0, 16))}</b></div>`;
+    return `<div class="notice-item">
+      <span class="badge" style="color:${color};background:${bg}">${label}</span>
+      <span class="muted">${esc((x.regions || []).join("/"))}</span>
+      <a href="${esc(safeUrl(x.url))}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a>
+      <div class="meta">${esc(x.org || "")}</div>${info}
+      <div class="meta" style="font-size:12px">알림 ${esc(x.sent || "")}</div>
+    </div>`;
+  };
+  const btn = (k, label) => `<button data-f="${k}" class="${noticeFilter === k ? "on" : ""}">${label} ${counts[k] || 0}</button>`;
+  $app.innerHTML = `
+    <div class="card">
+      <h2>최근 2주 알림</h2>
+      <div class="filters">${btn("all", "전체")}${btn("new", "신규")}${btn("prespec", "사전")}${btn("d3", "마감")}${btn("result", "낙찰")}</div>
+      ${shown.length ? shown.map(item).join("") : `<p class="muted center" style="padding:20px 0">${list.length ? "이 종류의 알림은 아직 없어요" : "아직 쌓인 알림이 없어요.<br>다음 알림부터 여기에 모여요."}</p>`}
+    </div>`;
+  $app.querySelectorAll("[data-f]").forEach(b => b.onclick = () => { noticeFilter = b.dataset.f; viewNotices(); });
+}
+
 async function viewKeywords() {
   $app.innerHTML = `<div class="card center"><span class="spinner dark"></span>불러오는 중…</div>`;
   if (!filters) {
@@ -260,7 +327,22 @@ async function viewKeywords() {
   $app.innerHTML =
     section("keywords", "kw", "검색어", "공고명에 하나라도 들어 있으면 알림을 보내요.", "예: 문화제") +
     section("exclude_keywords", "ex", "제외어", "공고명에 들어 있으면 알림을 보내지 않아요.", "예: 유지보수") +
+    `<div class="card">
+      <h2>금액 조건</h2>
+      <p class="desc">이 범위를 벗어난 공고는 알리지 않아요. 비우면 조건 없음. (금액이 공개되지 않은 공고는 그대로 알려요)</p>
+      <div class="amt"><label>최소</label><input type="number" inputmode="numeric" min="0" id="minAmt" placeholder="예: 2000" value="${filters.min_amount ? filters.min_amount / 10000 : ""}"><span>만원 이상</span></div>
+      <div class="amt"><label>최대</label><input type="number" inputmode="numeric" min="0" id="maxAmt" placeholder="예: 50000" value="${filters.max_amount ? filters.max_amount / 10000 : ""}"><span>만원 이하</span></div>
+      <p class="muted" id="amtHint" style="margin:0">${amountHint()}</p>
+    </div>` +
     `<p class="muted center">지역: 경남·경북·부산·울산 · 저장하면 다음 알림부터 적용돼요</p>`;
+  for (const [id, key] of [["minAmt", "min_amount"], ["maxAmt", "max_amount"]]) {
+    document.getElementById(id).oninput = e => {
+      const v = Math.max(0, Math.floor(Number(e.target.value) || 0));
+      filters[key] = v * 10000;
+      document.getElementById("amtHint").textContent = amountHint();
+      markDirty();
+    };
+  }
   $app.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
     const [key, i] = b.dataset.del.split(":");
     filters[key].splice(+i, 1); markDirty(); viewKeywords();
@@ -403,13 +485,13 @@ function showLoadError(e) {
 }
 
 // ───────────── 관리자 앱 ─────────────
-let currentTab = "keywords";
+let currentTab = "notices";
 function showTab(tab) {
   if (dirty && tab !== "keywords" && !confirm("저장하지 않은 검색어 변경이 있어요. 그래도 이동할까요?")) return;
   if (tab !== "keywords") { dirty = false; filters = null; document.getElementById("savebar").classList.remove("show"); document.body.classList.remove("dirty"); }
   currentTab = tab;
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
-  ({ keywords: viewKeywords, friends: viewFriends, settings: viewSettings })[tab]();
+  ({ notices: viewNotices, keywords: viewKeywords, friends: viewFriends, settings: viewSettings })[tab]();
 }
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
 function startAdmin() {
