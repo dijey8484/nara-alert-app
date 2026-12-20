@@ -181,6 +181,35 @@ async function waitRun(workflow, t0, onTick) {
   throw new Error("시간 초과");
 }
 
+// ───────────── 일회용 초대 번호 ─────────────
+// 내가 [친구 초대]로 만든 초대만 등록되게 한다 (7일 유효, 한 번 쓰면 삭제)
+const INVITE_FILE = "data/invites.json", INVITE_DAYS = 7;
+const validNonce = n => /^[A-Za-z0-9]{16}$/.test(n || "");
+async function readInvites() {
+  try { return await readJson(INVITE_FILE); }
+  catch (e) { if (e.status === 404) return { data: {}, sha: undefined }; throw e; }
+}
+function pruneInvites(inv) {
+  const cut = Date.now() - INVITE_DAYS * 864e5;
+  for (const [k, v] of Object.entries(inv)) if (new Date(v.created).getTime() < cut) delete inv[k];
+  return inv;
+}
+async function createInvite() {
+  const a = crypto.getRandomValues(new Uint8Array(16));
+  const abc = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+  const nonce = Array.from(a, x => abc[x % abc.length]).join("");
+  const { data, sha } = await readInvites();
+  pruneInvites(data)[nonce] = { created: new Date().toISOString() };
+  await writeJson(INVITE_FILE, data, sha, "친구 초대 만들기");
+  return nonce;
+}
+async function useInvite(nonce) {
+  const { data, sha } = await readInvites();
+  if (!data[nonce]) return;
+  delete data[nonce];
+  await writeJson(INVITE_FILE, pruneInvites(data), sha, "친구 초대 사용 완료");
+}
+
 // ───────────── 화면: 처음 설정 (토큰) ─────────────
 function viewSetup(after) {
   document.getElementById("nav").classList.add("hidden");
@@ -286,9 +315,16 @@ async function viewFriends() {
       <button class="btn block kakao" id="invite" ${free.length ? "" : "disabled"}>💬 카톡으로 친구 초대</button>
       ${free.length ? "" : `<p class="muted center" style="margin-top:8px">자리가 꽉 찼어요. 한 명을 해제하면 초대할 수 있어요.</p>`}
     </div>`;
-  document.getElementById("invite").onclick = () => shareLink(
-    "나라장터 입찰알림을 같이 받아요! 📢\n축제·행사·공연 입찰공고가 뜨면 카톡으로 알려줘요.\n아래 링크를 눌러 연결해 주세요.",
-    `${APP_URL}?invite=1`);
+  document.getElementById("invite").onclick = async e => {
+    const btn = e.currentTarget; btn.disabled = true;
+    try {
+      const nonce = await createInvite();
+      await shareLink(
+        "나라장터 입찰알림을 같이 받아요! 📢\n축제·행사·공연 입찰공고가 뜨면 카톡으로 알려줘요.\n아래 링크를 눌러 연결해 주세요.",
+        `${APP_URL}?invite=${nonce}`);
+    } catch (err) { toast("초대 만들기 실패: " + err.message); }
+    btn.disabled = false;
+  };
   $app.querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => {
     if (!confirm(`${b.dataset.name}님의 카톡 알림을 해제할까요?`)) return;
     b.disabled = true; b.innerHTML = `<span class="spinner dark"></span>`;
@@ -358,16 +394,27 @@ function startAdmin() {
 }
 
 // ───────────── 관리자: 친구 등록 (친구가 보낸 카톡 링크로 열림) ─────────────
-async function viewRegister(code, name) {
+async function viewRegister(code, name, nonce) {
   if (!token()) {
     if (isKakaoBrowser) {  // 카톡 안 브라우저에는 열쇠가 없으니 사파리/크롬으로 다시 연다
       location.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(location.href); return;
     }
-    return viewSetup(() => viewRegister(code, name));
+    return viewSetup(() => viewRegister(code, name, nonce));
   }
   $app.innerHTML = `<div class="card center"><span class="spinner dark"></span>확인 중…</div>`;
-  let friends;
-  try { ({ data: friends } = await readJson("data/friends.json")); } catch (e) { return showLoadError(e); }
+  let friends, invites;
+  try {
+    ({ data: friends } = await readJson("data/friends.json"));
+    ({ data: invites } = await readInvites());
+  } catch (e) { return showLoadError(e); }
+  pruneInvites(invites);
+  if (!validNonce(nonce) || !invites[nonce]) {
+    $app.innerHTML = `<div class="notice err"><b>등록할 수 없는 링크예요.</b><br>
+      내가 [친구 초대]로 보낸 초대가 아니거나, 이미 사용했거나, 7일이 지났어요.<br>
+      친구 탭에서 다시 초대해 주세요.</div>
+      <button class="btn block ghost" onclick="location.href='${APP_URL}'">앱으로 가기</button>`;
+    return;
+  }
   const used = Object.keys(friends).map(Number);
   const slot = Object.keys(SLOTS).map(Number).find(n => !used.includes(n));
   if (!slot) {
@@ -392,6 +439,7 @@ async function viewRegister(code, name) {
       const run = await waitRun("kakao-setup.yml", t0, s => msg.textContent = s === "queued" ? "대기 중…" : "카카오와 연결 중…");
       if (run.conclusion === "success") {
         history.replaceState(null, "", APP_URL);
+        try { await useInvite(nonce); } catch {}
         $app.innerHTML = `<div class="card center"><div style="font-size:44px">🎉</div>
           <div class="big">등록 완료!</div>
           <p class="desc">${esc(name || "친구")}님 카톡으로 연결 완료 메시지를 보냈어요.</p>
@@ -407,7 +455,7 @@ async function viewRegister(code, name) {
 }
 
 // ───────────── 친구 화면: 초대 받음 ─────────────
-function viewInvite() {
+function viewInvite(nonce) {
   $app.innerHTML = `
     <div class="card">
       <div class="big">나라장터 입찰알림 받기 📢</div>
@@ -422,17 +470,19 @@ function viewInvite() {
       <p class="muted" style="margin-top:12px">이름·전화번호 같은 개인정보는 받지 않아요. 메시지를 보낼 수 있는 연결만 저장돼요.</p>
     </div>`;
   document.getElementById("go").onclick = () => {
-    const name = document.getElementById("nm").value.trim();
+    const name = cleanName(document.getElementById("nm").value);
     if (!name) { toast("이름을 적어 주세요"); return; }
     const q = new URLSearchParams({ client_id: KAKAO_REST_KEY, redirect_uri: APP_URL, response_type: "code",
-                                    scope: "talk_message", state: name });
+                                    scope: "talk_message", state: nonce + "." + name });
     location.href = "https://kauth.kakao.com/oauth/authorize?" + q;
   };
 }
 
 // ───────────── 친구 화면: 카카오 동의 후 돌아옴 ─────────────
-function viewFriendDone(code, name) {
-  const link = `${APP_URL}?reg=1&c=${encodeURIComponent(code)}&n=${encodeURIComponent(name)}`;
+function viewFriendDone(code, state) {
+  const dot = state.indexOf(".");
+  const nonce = dot > 0 ? state.slice(0, dot) : "", name = cleanName(dot > 0 ? state.slice(dot + 1) : state) || "친구";
+  const link = `${APP_URL}?reg=1&i=${encodeURIComponent(nonce)}&c=${encodeURIComponent(code)}&n=${encodeURIComponent(name)}`;
   history.replaceState(null, "", APP_URL + "?done=1");
   $app.innerHTML = `
     <div class="card center">
@@ -448,17 +498,25 @@ function viewFriendDone(code, name) {
   document.getElementById("copy").onclick = () => copyText(link, "복사했어요! 초대한 사람에게 카톡으로 붙여넣어 보내 주세요");
 }
 
+// 이름은 한글·영문·숫자·공백·일부 기호만, 20자까지
+function cleanName(s) { return String(s || "").replace(/[^0-9A-Za-z가-힣ㄱ-ㅎㅏ-ㅣ .·_-]/g, "").trim().slice(0, 20); }
+
 // ───────────── 시작 ─────────────
 (function route() {
   if (params.get("error")) {
     $app.innerHTML = `<div class="notice err">카카오 동의가 취소되었어요. 초대 링크를 다시 눌러 주세요.</div>`; return;
   }
-  if (params.get("code")) return viewFriendDone(params.get("code"), params.get("state") || "친구");
-  if (params.get("invite")) return viewInvite();
+  if (params.get("code")) return viewFriendDone(params.get("code"), params.get("state") || "");
+  if (params.get("invite")) {
+    if (!validNonce(params.get("invite"))) {
+      $app.innerHTML = `<div class="notice err">초대 링크가 올바르지 않아요. 초대한 사람에게 다시 보내 달라고 해 주세요.</div>`; return;
+    }
+    return viewInvite(params.get("invite"));
+  }
   if (params.get("done")) {
     $app.innerHTML = `<div class="notice ok">요청을 보냈어요! 초대한 사람이 등록하면 카톡으로 연결 완료 메시지가 와요.</div>`; return;
   }
-  if (params.get("reg") && params.get("c")) return viewRegister(params.get("c"), params.get("n") || "");
+  if (params.get("reg") && params.get("c")) return viewRegister(params.get("c"), cleanName(params.get("n")), params.get("i"));
   startAdmin();
 })();
 </script>
