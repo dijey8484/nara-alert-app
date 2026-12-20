@@ -113,7 +113,7 @@
 const OWNER = "dijey8484", REPO = "nara-bid-alert";
 const KAKAO_REST_KEY = "4b2290548f651f9997c653441792e971";  // 카카오 로그인 주소에 원래 공개되는 값
 const APP_URL = location.origin + location.pathname;
-const SLOTS = { 2: "2 지인1", 3: "3 지인2", 4: "4 지인3", 5: "5 지인4" };
+const SLOTS = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [i + 2, `${i + 2} 지인${i + 1}`]));  // 지인 최대 20명
 const TOKEN_KEY = "nara_gh_token";
 
 const $app = document.getElementById("app");
@@ -303,7 +303,7 @@ async function viewFriends() {
   $app.innerHTML = `
     <div class="card">
       <h2>카톡 알림 받는 사람</h2>
-      <p class="desc">${used.length}명 연결됨 · 최대 5명 (본인 포함)</p>
+      <p class="desc">${used.length}명 연결됨 · 친구 최대 20명</p>
       ${rows}
     </div>
     <div class="card">
@@ -419,7 +419,7 @@ async function viewRegister(code, name, nonce) {
   const used = Object.keys(friends).map(Number);
   const slot = Object.keys(SLOTS).map(Number).find(n => !used.includes(n));
   if (!slot) {
-    $app.innerHTML = `<div class="notice err">자리가 꽉 찼어요 (최대 5명). 친구 탭에서 한 명을 해제한 뒤 다시 눌러 주세요.</div>
+    $app.innerHTML = `<div class="notice err">자리가 꽉 찼어요 (친구 최대 20명). 친구 탭에서 한 명을 해제한 뒤 다시 눌러 주세요.</div>
       <button class="btn block ghost" onclick="location.href='${APP_URL}'">앱으로 가기</button>`;
     return;
   }
