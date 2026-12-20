@@ -106,7 +106,7 @@ function render(d) {
 window.addEventListener("hashchange", () => location.reload());
 decode().then(d => {
   if (d) render(d);
-  else $app.innerHTML = `<div class="card">알림 목록을 불러오지 못했어요. 카톡 알림의 [현재까지 알림 상황 보기]를 다시 눌러 주세요.</div>`;
+  else $app.innerHTML = `<div class="card">알림 목록을 불러오지 못했어요. 카톡 알림의 [전체 알림 보기]를 다시 눌러 주세요.</div>`;
 });
 </script>
 </body>
