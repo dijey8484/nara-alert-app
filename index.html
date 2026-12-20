@@ -132,7 +132,7 @@ const KAKAO_REST_KEY = "4b2290548f651f9997c653441792e971";  // 카카오 로그�
 const APP_URL = location.origin + location.pathname;
 const SLOTS = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [i + 2, `${i + 2} 지인${i + 1}`]));  // 지인 최대 20명
 const TOKEN_KEY = "nara_gh_token";
-const APP_VERSION = "2026-12-20.135857";  // 고칠 때마다 version.json과 같이 올린다 (bump-version.sh)
+const APP_VERSION = "2026-12-20.140453";  // 고칠 때마다 version.json과 같이 올린다 (bump-version.sh)
 
 const $app = document.getElementById("app");
 const params = new URLSearchParams(location.search);
@@ -258,13 +258,12 @@ function fmtWon(n) {
   if (!n) return "";
   return n >= 1e8 ? (n / 1e8).toFixed(2).replace(/\.?0+$/, "") + "억원" : Math.round(n / 1e4).toLocaleString() + "만원";
 }
-function amountHint() {
-  const lo = filters.min_amount || 0, hi = filters.max_amount || 0;
-  if (lo && hi && lo > hi) return "⚠️ 최소가 최대보다 커요. 이대로면 금액이 공개된 공고는 모두 빠져요.";
-  if (lo && hi) return `👉 ${fmtWon(lo)} ~ ${fmtWon(hi)} 공고만 알려요`;
-  if (lo) return `👉 ${fmtWon(lo)} 이상 공고만 알려요`;
-  if (hi) return `👉 ${fmtWon(hi)} 이하 공고만 알려요`;
-  return "👉 지금은 금액 조건 없이 모두 알려요";
+function amountHint(f) {
+  const lo = f.min_amount || 0, hi = f.max_amount || 0;
+  if (lo && hi) return `${fmtWon(lo)} ~ ${fmtWon(hi)} 공고만 알려요`;
+  if (lo) return `${fmtWon(lo)} 이상 공고만 알려요`;
+  if (hi) return `${fmtWon(hi)} 이하 공고만 알려요`;
+  return "금액 상관없이 모두 알려요";
 }
 
 // ───────────── 화면: 공고 (최근 알림) ─────────────
@@ -327,22 +326,8 @@ async function viewKeywords() {
   $app.innerHTML =
     section("keywords", "kw", "검색어", "공고명에 하나라도 들어 있으면 알림을 보내요.", "예: 문화제") +
     section("exclude_keywords", "ex", "제외어", "공고명에 들어 있으면 알림을 보내지 않아요.", "예: 유지보수") +
-    `<div class="card">
-      <h2>금액 조건</h2>
-      <p class="desc">이 범위를 벗어난 공고는 알리지 않아요. 비우면 조건 없음. (금액이 공개되지 않은 공고는 그대로 알려요)</p>
-      <div class="amt"><label>최소</label><input type="number" inputmode="numeric" min="0" id="minAmt" placeholder="예: 2000" value="${filters.min_amount ? filters.min_amount / 10000 : ""}"><span>만원 이상</span></div>
-      <div class="amt"><label>최대</label><input type="number" inputmode="numeric" min="0" id="maxAmt" placeholder="예: 50000" value="${filters.max_amount ? filters.max_amount / 10000 : ""}"><span>만원 이하</span></div>
-      <p class="muted" id="amtHint" style="margin:0">${amountHint()}</p>
-    </div>` +
+
     `<p class="muted center">지역: 경남·경북·부산·울산 · 저장하면 다음 알림부터 적용돼요</p>`;
-  for (const [id, key] of [["minAmt", "min_amount"], ["maxAmt", "max_amount"]]) {
-    document.getElementById(id).oninput = e => {
-      const v = Math.max(0, Math.floor(Number(e.target.value) || 0));
-      filters[key] = v * 10000;
-      document.getElementById("amtHint").textContent = amountHint();
-      markDirty();
-    };
-  }
   $app.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
     const [key, i] = b.dataset.del.split(":");
     filters[key].splice(+i, 1); markDirty(); viewKeywords();
@@ -444,9 +429,53 @@ async function viewFriends() {
 }
 
 // ───────────── 화면: 설정 ─────────────
+async function saveAmount(lo, hi, btn) {
+  const msg = document.getElementById("amtNow");
+  btn.disabled = true;
+  try {
+    for (let i = 0; i < 2; i++) {  // 다른 곳에서 동시에 바뀌었으면(409) 한 번 다시
+      const { data, sha } = await readJson("data/filters.json");
+      data.min_amount = lo; data.max_amount = hi;
+      try { await writeJson("data/filters.json", data, sha, "앱에서 금액 조건 변경"); break; }
+      catch (e) { if (e.status !== 409 || i) throw e; }
+    }
+    toast("반영되었습니다");
+    msg.innerHTML = `✅ 반영되었습니다<br><b>현재: ${esc(amountHint({ min_amount: lo, max_amount: hi }))}</b>`;
+    document.getElementById("minAmt").value = lo ? lo / 10000 : "";
+    document.getElementById("maxAmt").value = hi ? hi / 10000 : "";
+  } catch (e) { toast("저장 실패: " + e.message); }
+  btn.disabled = false;
+}
+async function initAmountCard() {
+  const msg = document.getElementById("amtNow");
+  let f;
+  try { ({ data: f } = await readJson("data/filters.json")); }
+  catch (e) { msg.textContent = "불러오지 못했어요: " + e.message; return; }
+  document.getElementById("minAmt").value = f.min_amount ? f.min_amount / 10000 : "";
+  document.getElementById("maxAmt").value = f.max_amount ? f.max_amount / 10000 : "";
+  msg.innerHTML = `<b>현재: ${esc(amountHint(f))}</b>`;
+  const num = id => Math.max(0, Math.floor(Number(document.getElementById(id).value) || 0)) * 10000;
+  document.getElementById("amtOk").onclick = e => {
+    const lo = num("minAmt"), hi = num("maxAmt");
+    if (lo && hi && lo > hi) { toast("최소 금액이 최대보다 커요"); return; }
+    saveAmount(lo, hi, e.currentTarget);
+  };
+  document.getElementById("amtAny").onclick = e => saveAmount(0, 0, e.currentTarget);
+}
 function viewSettings() {
   $app.innerHTML = `
     <p class="muted center" style="margin:0 0 8px">앱 버전 ${APP_VERSION}</p>
+    <div class="card">
+      <h2>금액 조건</h2>
+      <p class="desc">이 범위를 벗어난 공고는 알리지 않아요. 한쪽만 적어도 돼요. (금액이 공개되지 않은 공고는 항상 알려요)</p>
+      <div class="amt"><label>최소</label><input type="number" inputmode="numeric" min="0" id="minAmt" placeholder="예: 2000"><span>만원 이상</span></div>
+      <div class="amt"><label>최대</label><input type="number" inputmode="numeric" min="0" id="maxAmt" placeholder="예: 50000"><span>만원 이하</span></div>
+      <div style="display:flex;gap:8px;margin-top:4px">
+        <button class="btn" id="amtOk" style="flex:1">확인</button>
+        <button class="btn ghost" id="amtAny" style="flex:1">금액 상관없이</button>
+      </div>
+      <p class="muted" id="amtNow" style="margin:12px 0 0;line-height:1.6"><span class="spinner dark"></span>불러오는 중…</p>
+    </div>
     <div class="card">
       <h2>시험 알림 보내기</h2>
       <p class="desc">최근 공고로 메일·카톡 알림을 한 번 보내 봐요. (기록은 남기지 않아요)</p>
@@ -462,6 +491,7 @@ function viewSettings() {
       <p class="desc">열쇠를 바꿨거나 다른 사람에게 폰을 넘길 때 연결을 끊어요.</p>
       <button class="btn block ghost" id="logout">연결 끊기</button>
     </div>`;
+  initAmountCard();
   document.getElementById("testSend").onclick = async e => {
     const btn = e.currentTarget, msg = document.getElementById("testMsg");
     btn.disabled = true; btn.innerHTML = `<span class="spinner dark"></span>보내는 중… (1~2분)`;
