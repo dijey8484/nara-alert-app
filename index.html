@@ -8,7 +8,7 @@
 <link rel="icon" href="icon.jpg">
 <link rel="apple-touch-icon" href="icon.jpg">
 <meta name="apple-mobile-web-app-title" content="입찰알림">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src https://api.github.com; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.github.com; form-action 'none'; base-uri 'none'">
 <style>
   :root {
     --brand: #E8414F; --brand-2: #FF6A3D; --ink: #1d1d1f; --sub: #6b6b72; --line: #ececf0;
@@ -118,6 +118,7 @@ const KAKAO_REST_KEY = "4b2290548f651f9997c653441792e971";  // 카카오 로그�
 const APP_URL = location.origin + location.pathname;
 const SLOTS = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [i + 2, `${i + 2} 지인${i + 1}`]));  // 지인 최대 20명
 const TOKEN_KEY = "nara_gh_token";
+const APP_VERSION = "2026-12-20.134702";  // 고칠 때마다 version.json과 같이 올린다 (bump-version.sh)
 
 const $app = document.getElementById("app");
 const params = new URLSearchParams(location.search);
@@ -363,6 +364,7 @@ async function viewFriends() {
 // ───────────── 화면: 설정 ─────────────
 function viewSettings() {
   $app.innerHTML = `
+    <p class="muted center" style="margin:0 0 8px">앱 버전 ${APP_VERSION}</p>
     <div class="card">
       <h2>시험 알림 보내기</h2>
       <p class="desc">최근 공고로 메일·카톡 알림을 한 번 보내 봐요. (기록은 남기지 않아요)</p>
@@ -528,6 +530,22 @@ function viewFriendDone(code, state) {
 // 이름은 한글·영문·숫자·공백·일부 기호만, 20자까지
 function cleanName(s) { return String(s || "").replace(/[^0-9A-Za-z가-힣ㄱ-ㅎㅏ-ㅣ .·_-]/g, "").trim().slice(0, 20); }
 
+// ───────────── 새 버전 확인 ─────────────
+// 아이폰 홈 화면 앱은 예전 화면을 오래 기억하므로, 열 때마다 새 버전이 있으면 새로고침한다
+async function checkUpdate() {
+  try {
+    const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
+    const { v } = await r.json();
+    if (!v || v === APP_VERSION || sessionStorage.getItem("nara_reloaded") === v) return;
+    sessionStorage.setItem("nara_reloaded", v);  // 같은 버전으로 반복 새로고침 방지
+    location.replace(APP_URL + "?v=" + encodeURIComponent(v));
+  } catch {}
+}
+if (params.get("v")) history.replaceState(null, "", APP_URL);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && location.search === "") checkUpdate();
+});
+
 // ───────────── 시작 ─────────────
 (function route() {
   if (params.get("error")) {
@@ -544,6 +562,7 @@ function cleanName(s) { return String(s || "").replace(/[^0-9A-Za-z가-힣ㄱ-�
     $app.innerHTML = `<div class="notice ok">요청을 보냈어요! 초대한 사람이 등록하면 카톡으로 연결 완료 메시지가 와요.</div>`; return;
   }
   if (params.get("reg") && params.get("c")) return viewRegister(params.get("c"), cleanName(params.get("n")), params.get("i"));
+  checkUpdate();
   startAdmin();
 })();
 </script>
