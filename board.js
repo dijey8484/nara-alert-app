@@ -123,7 +123,9 @@
       ? `<span class="bd-dd ${x.dday <= 0 ? "d0" : ""}">${x.dday <= 0 ? "D-day" : "D-" + x.dday}</span>` : "";
     const info = x.kind === "result"
       ? `<div class="bd-win">낙찰: ${esc(r.winner || "-")} · ${esc(won(num(r.win_amount)) || "금액 미공개")}${num(r.rate) ? ` (${num(r.rate).toFixed(1)}%)` : ""}${num(r.bidders) ? ` · 참여 ${Math.floor(num(r.bidders))}개사` : ""}</div>` + rankingHtml(r)
-      : `<div class="bd-meta">${esc(won(num(x.amount)) || "금액 미공개")} · <b style="color:#c81e1e">${x.kind === "prespec" ? "의견마감" : x.close_label === "개찰" ? "개찰" : "마감"} ${esc(String(x.close || "-").slice(0, 16))}</b></div>`;
+      : `<div class="bd-meta">${esc(won(num(x.amount)) || "금액 미공개")} · ${x.close_label === "개찰" && x.kind !== "prespec"
+          ? `<b style="color:#7e3af2">마감일 없음</b> · 개찰 ${esc(String(x.close || "-").slice(0, 16))}`
+          : `<b style="color:#c81e1e">${x.kind === "prespec" ? "의견마감" : "마감"} ${esc(String(x.close || "-").slice(0, 16))}</b>`}</div>`;
     const sent = x.sentAt ? `${x.sentAt.getUTCMonth() + 1}/${x.sentAt.getUTCDate()} ${String(x.sentAt.getUTCHours()).padStart(2, "0")}:${String(x.sentAt.getUTCMinutes()).padStart(2, "0")}` : "";
     return `<div class="bd-item">
       <span class="bd-badge" style="color:${color};background:${bg}">${label}</span>
