@@ -132,7 +132,7 @@ const KAKAO_REST_KEY = "4b2290548f651f9997c653441792e971";  // 카카오 로그�
 const APP_URL = location.origin + location.pathname;
 const SLOTS = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [i + 2, `${i + 2} 지인${i + 1}`]));  // 지인 최대 20명
 const TOKEN_KEY = "nara_gh_token";
-const APP_VERSION = "2026-12-20.135811";  // 고칠 때마다 version.json과 같이 올린다 (bump-version.sh)
+const APP_VERSION = "2026-12-20.135857";  // 고칠 때마다 version.json과 같이 올린다 (bump-version.sh)
 
 const $app = document.getElementById("app");
 const params = new URLSearchParams(location.search);
@@ -287,7 +287,7 @@ async function viewNotices() {
     const [label, color, bg] = TAGS[x.tag] || ["알림", "#666", "#eee"];
     const r = x.result;
     const info = r
-      ? `<div class="win">낙찰: ${esc(r.winner)} · ${esc(fmtWon(r.win_amount) || "금액 미공개")}${r.rate ? ` (${Number(r.rate).toFixed(1)}%)` : ""}${r.bidders ? ` · 참여 ${r.bidders}개사` : ""}</div>`
+      ? `<div class="win">낙찰: ${esc(r.winner)} · ${esc(fmtWon(r.win_amount) || "금액 미공개")}${Number(r.rate) > 0 ? ` (${Number(r.rate).toFixed(1)}%)` : ""}${Number(r.bidders) > 0 ? ` · 참여 ${Math.floor(Number(r.bidders))}개사` : ""}</div>`
       : `<div class="meta">${esc(fmtWon(x.amount) || "금액 미공개")} · <b style="color:#c81e1e">${x.tag === "prespec" ? "의견마감" : "마감"} ${esc((x.close || "-").slice(0, 16))}</b></div>`;
     return `<div class="notice-item">
       <span class="badge" style="color:${color};background:${bg}">${label}</span>
