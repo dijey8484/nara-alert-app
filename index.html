@@ -88,6 +88,8 @@
   .toast.show { opacity: 1; }
   .hidden { display: none !important; }
   a { color: var(--blue); }
+  .acts { display: flex; gap: 6px; flex-shrink: 0; }
+  .acts .btn { padding: 8px 12px; font-size: 14px; }
 </style>
 </head>
 <body>
@@ -298,8 +300,11 @@ async function viewFriends() {
     <div class="friend">
       <div class="avatar">${esc((f.name || "?").slice(0, 1))}</div>
       <div class="who"><b>${esc(f.name)}${slot === "1" ? ' <span class="tag">나</span>' : ""}</b>
-        <small>${slot === "1" ? "본인" : "지인" + (slot - 1)} · ${esc(f.since || "")} 연결</small></div>
-      ${slot === "1" ? "" : `<button class="btn danger" data-rm="${slot}" data-name="${esc(f.name)}">해제</button>`}
+        <small>${slot === "1" ? "본인" : "지인" + (slot - 1)} · ${esc(f.since || "")}</small></div>
+      <div class="acts">
+        <button class="btn ghost" data-rn="${slot}" data-name="${esc(f.name)}">이름</button>
+        ${slot === "1" ? "" : `<button class="btn danger" data-rm="${slot}" data-name="${esc(f.name)}">해제</button>`}
+      </div>
     </div>`).join("");
   $app.innerHTML = `
     <div class="card">
@@ -327,6 +332,22 @@ async function viewFriends() {
     } catch (err) { toast("초대 만들기 실패: " + err.message); }
     btn.disabled = false;
   };
+  $app.querySelectorAll("[data-rn]").forEach(b => b.onclick = async () => {
+    const input = prompt("새 이름을 적어 주세요 (20자까지)", b.dataset.name);
+    if (input === null) return;
+    const name = cleanName(input);
+    if (!name) return toast("이름은 한글·영문·숫자로 적어 주세요");
+    if (name === b.dataset.name) return;
+    b.disabled = true; b.innerHTML = `<span class="spinner dark"></span>`;
+    try {
+      const { data, sha } = await readJson("data/friends.json");  // 최신 내용 위에 이름만 바꿔 저장
+      if (!data[b.dataset.rn]) throw new Error("이미 해제된 사람이에요");
+      data[b.dataset.rn].name = name;
+      await writeJson("data/friends.json", data, sha, "친구 이름 변경");
+      toast("이름을 바꿨어요");
+    } catch (e) { toast("이름 바꾸기 실패: " + e.message); }
+    viewFriends();
+  });
   $app.querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => {
     if (!confirm(`${b.dataset.name}님의 카톡 알림을 해제할까요?`)) return;
     b.disabled = true; b.innerHTML = `<span class="spinner dark"></span>`;
