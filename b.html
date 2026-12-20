@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#E8414F">
 <link rel="icon" href="icon.jpg">
 <!-- 알림 목록은 주소의 # 뒤에 담겨 있어 서버로 전송되지 않고, 이 페이지는 어떤 외부 요청도 하지 않는다 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <style>
   :root { --brand: #E8414F; --brand-2: #FF6A3D; --ink: #1d1d1f; --sub: #6b6b72; --line: #ececf0; }
@@ -41,20 +41,10 @@
 <body>
 <header><img src="icon.jpg" alt=""><div>
   <h1>용역! 나라장터 입찰알림 서비스 <small>(by.dijey)</small></h1><p>문화예술행사대행분야</p></div></header>
-<main id="app"></main>
+<main><div class="card"><h2>입찰 알림 현황</h2><div class="at" id="at"></div><div id="board"></div></div></main>
+<script src="board.js?v=2026-12-20.153823"></script>
 <script>
 "use strict";
-const $app = document.getElementById("app");
-const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const num = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : 0; };
-const won = n => !n ? "" : n >= 1e8 ? (n / 1e8).toFixed(2).replace(/\.?0+$/, "") + "억원" : Math.round(n / 1e4).toLocaleString() + "만원";
-// 나라장터 주소만 링크로 연결
-const safeUrl = u => /^https:\/\/([a-z0-9-]+\.)*g2b\.go\.kr(\/|$)/i.test(u || "") ? u : "https://www.g2b.go.kr";
-const TAGS = {
-  d3: ["🔴 마감3일전", "#c81e1e", "#fdecec"], new: ["🆕 신규공고", "#1a56db", "#e8f0fe"],
-  prespec: ["📋 사전규격", "#0e7c3a", "#e6f4ea"], result: ["🏆 낙찰결과", "#7e3af2", "#f1ebfe"],
-};
-
 async function decode() {
   const h = location.hash.slice(1);
   if (!h || h.length > 30000) return null;
@@ -69,44 +59,20 @@ async function decode() {
     return d && Array.isArray(d.i) ? d : null;
   } catch { return null; }
 }
-
-let filter = "all";
-function render(d) {
-  const list = d.i.slice(0, 200).filter(Array.isArray).map(x => {
-    const [tag, title, org, regions, amount, close, url, sent, winner, winAmount, rate, bidders] = x;
-    return { tag, title, org, regions, amount, close, url, sent, winner, winAmount, rate, bidders };
-  });
-  const counts = { all: list.length };
-  for (const x of list) counts[x.tag] = (counts[x.tag] || 0) + 1;
-  const shown = list.filter(x => filter === "all" || x.tag === filter);
-  const item = x => {
-    const [label, color, bg] = TAGS[x.tag] || ["알림", "#666", "#eee"];
-    const info = x.tag === "result"
-      ? `<div class="win">낙찰: ${esc(x.winner || "-")} · ${esc(won(num(x.winAmount)) || "금액 미공개")}${num(x.rate) ? ` (${num(x.rate).toFixed(1)}%)` : ""}${num(x.bidders) ? ` · 참여 ${Math.floor(num(x.bidders))}개사` : ""}</div>`
-      : `<div class="meta">${esc(won(num(x.amount)) || "금액 미공개")} · <b style="color:#c81e1e">${x.tag === "prespec" ? "의견마감" : "마감"} ${esc(String(x.close || "-").slice(0, 16))}</b></div>`;
-    return `<div class="item">
-      <span class="badge" style="color:${color};background:${bg}">${label}</span>
-      <span class="muted">${esc(x.regions || "")}</span>
-      <a href="${esc(safeUrl(x.url))}" rel="noopener noreferrer">${esc(x.title)}</a>
-      <div class="meta">${esc(x.org || "")}</div>${info}
-      <div class="meta" style="font-size:12px">알림 ${esc(x.sent || "")}</div>
-    </div>`;
-  };
-  const btn = (k, label) => `<button data-f="${k}" class="${filter === k ? "on" : ""}">${label} ${counts[k] || 0}</button>`;
-  $app.innerHTML = `
-    <div class="card">
-      <h2>최근 2주 알림</h2>
-      <div class="at">${esc(d.at || "")} 기준</div>
-      <div class="filters">${btn("all", "전체")}${btn("new", "신규")}${btn("prespec", "사전")}${btn("d3", "마감")}${btn("result", "낙찰")}</div>
-      ${shown.length ? shown.map(item).join("") : `<p class="muted center" style="padding:20px 0">${list.length ? "이 종류의 알림은 아직 없어요" : "아직 쌓인 알림이 없어요."}</p>`}
-    </div>`;
-  $app.querySelectorAll("[data-f]").forEach(b => b.onclick = () => { filter = b.dataset.f; render(d); });
-}
-
 window.addEventListener("hashchange", () => location.reload());
 decode().then(d => {
-  if (d) render(d);
-  else $app.innerHTML = `<div class="card">알림 목록을 불러오지 못했어요. 카톡 알림의 [전체알림보기(2주간)]를 다시 눌러 주세요.</div>`;
+  const box = document.getElementById("board");
+  if (!d || !window.NaraBoard) {
+    box.textContent = "알림 목록을 불러오지 못했어요. 카톡 알림의 [전체알림보기(2주간)]를 다시 눌러 주세요.";
+    return;
+  }
+  document.getElementById("at").textContent = (d.at || "") + " 알림 기준";
+  const items = d.i.slice(0, 300).filter(Array.isArray).map(x => {
+    const [tag, title, org, regions, amount, close, url, sent, winner, win_amount, rate, bidders, id] = x;
+    return { tag, title, org, regions, amount, close, url, sent, id,
+             result: tag === "result" ? { winner, win_amount, rate, bidders } : null };
+  });
+  NaraBoard.render(box, { items, regions: Array.isArray(d.rg) ? d.rg.map(String) : [], storeKey: "nara_friend_board" });
 });
 </script>
 </body>
