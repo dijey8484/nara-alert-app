@@ -136,7 +136,7 @@
 </nav>
 <div class="toast" id="toast"></div>
 
-<script src="board.js?v=2026-12-20.154354"></script>
+<script src="board.js?v=2026-12-20.154642"></script>
 <script>
 // ───────────── 설정 (비밀값 없음) ─────────────
 const OWNER = "dijey8484", REPO = "nara-bid-alert";
@@ -144,7 +144,7 @@ const KAKAO_REST_KEY = "4b2290548f651f9997c653441792e971";  // 카카오 로그�
 const APP_URL = location.origin + location.pathname;
 const SLOTS = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [i + 2, `${i + 2} 지인${i + 1}`]));  // 지인 최대 20명
 const TOKEN_KEY = "nara_gh_token";
-const APP_VERSION = "2026-12-20.154354";  // 고칠 때마다 version.json과 같이 올린다 (bump-version.sh)
+const APP_VERSION = "2026-12-20.154642";  // 고칠 때마다 version.json과 같이 올린다 (bump-version.sh)
 
 const $app = document.getElementById("app");
 const params = new URLSearchParams(location.search);
@@ -201,6 +201,10 @@ async function writeText(file, text, sha, message) {
   const res = await gh(`/contents/${file}`, { method: "PUT", body: JSON.stringify({
     message, sha, branch: "main", content: textToB64(text.replace(/\r\n/g, "\n").trim() + "\n") }) });
   return res.content.sha;
+}
+// 검색 조건을 바꾸면 [공고] 목록을 새 조건으로 다시 정리한다 (카톡은 안 보냄, 몇 분 걸림)
+function refreshNotices() {
+  dispatch("notice-refresh.yml", {}).catch(() => {});
 }
 async function dispatch(workflow, inputs) {
   const t0 = Date.now() - 10000;
@@ -322,7 +326,7 @@ async function viewKeywords() {
     </div>`;
   $app.innerHTML =
     section("keywords", "kw", "검색어", "공고명에 하나라도 들어 있으면 알림을 보내요.", "예: 문화제") +
-    section("exclude_keywords", "ex", "제외어", "공고명에 들어 있으면 알림을 보내지 않고, [공고] 목록에서도 바로 빠져요.", "예: 유지보수") +
+    section("exclude_keywords", "ex", "제외어", "공고명에 들어 있으면 알림을 보내지 않고, [공고] 목록에서도 빠져요.", "예: 유지보수") +
 
     `<p class="muted center">저장하면 다음 알림부터 적용돼요 · 지역·금액은 설정 탭에서</p>`;
   $app.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
@@ -346,7 +350,8 @@ document.getElementById("saveBtn").onclick = async () => {
   btn.disabled = true; btn.innerHTML = `<span class="spinner"></span>저장 중…`;
   try {
     filtersSha = await writeJson("data/filters.json", filters, filtersSha, "앱에서 검색어·제외어 수정");
-    dirty = false; document.getElementById("savebar").classList.remove("show"); document.body.classList.remove("dirty"); toast("저장했어요! 다음 알림부터 적용돼요");
+    refreshNotices();
+    dirty = false; document.getElementById("savebar").classList.remove("show"); document.body.classList.remove("dirty"); toast("저장했어요! [공고] 목록은 5분쯤 뒤 새 조건으로 정리돼요");
   } catch (e) {
     if (e.status === 409) { toast("다른 곳에서 바뀌었어요. 새로 불러올게요"); filters = null; dirty = false;
       document.getElementById("savebar").classList.remove("show"); document.body.classList.remove("dirty"); viewKeywords(); }
@@ -433,7 +438,7 @@ async function saveAmount(lo, hi, btn) {
     for (let i = 0; i < 2; i++) {  // 다른 곳에서 동시에 바뀌었으면(409) 한 번 다시
       const { data, sha } = await readJson("data/filters.json");
       data.min_amount = lo; data.max_amount = hi;
-      try { await writeJson("data/filters.json", data, sha, "앱에서 금액 조건 변경"); break; }
+      try { await writeJson("data/filters.json", data, sha, "앱에서 금액 조건 변경"); refreshNotices(); break; }
       catch (e) { if (e.status !== 409 || i) throw e; }
     }
     toast("반영되었습니다");
@@ -490,7 +495,7 @@ async function initRegionCard() {
       for (let i = 0; i < 2; i++) {
         const { data, sha } = await readJson("data/filters.json");
         data.regions = ordered;
-        try { await writeJson("data/filters.json", data, sha, "앱에서 지역 변경"); break; }
+        try { await writeJson("data/filters.json", data, sha, "앱에서 지역 변경"); refreshNotices(); break; }
         catch (err) { if (err.status !== 409 || i) throw err; }
       }
       toast("반영되었습니다");
