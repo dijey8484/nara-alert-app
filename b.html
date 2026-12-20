@@ -42,7 +42,7 @@
 <header><img src="icon.jpg" alt=""><div>
   <h1>용역! 나라장터 입찰알림 서비스 <small>(by.dijey)</small></h1><p>문화예술행사대행분야</p></div></header>
 <main><div class="card"><h2>입찰 알림 현황</h2><div class="at" id="at"></div><div id="board"></div></div></main>
-<script src="board.js?v=2026-12-20.155045"></script>
+<script src="board.js?v=2026-12-20.155555"></script>
 <script>
 "use strict";
 async function decode() {
@@ -63,7 +63,7 @@ window.addEventListener("hashchange", () => location.reload());
 decode().then(d => {
   const box = document.getElementById("board");
   if (!d || !window.NaraBoard) {
-    box.textContent = "알림 목록을 불러오지 못했어요. 카톡 알림의 [전체알림보기(2주간)]를 다시 눌러 주세요.";
+    box.textContent = "알림 목록을 불러오지 못했어요. 카톡 알림의 [알림 전부보기]를 다시 눌러 주세요.";
     return;
   }
   document.getElementById("at").textContent = (d.at || "") + " 알림 기준";
