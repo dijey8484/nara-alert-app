@@ -136,7 +136,7 @@
 </nav>
 <div class="toast" id="toast"></div>
 
-<script src="board.js?v=2026-12-20.153823"></script>
+<script src="board.js?v=2026-12-20.154354"></script>
 <script>
 // ───────────── 설정 (비밀값 없음) ─────────────
 const OWNER = "dijey8484", REPO = "nara-bid-alert";
@@ -144,7 +144,7 @@ const KAKAO_REST_KEY = "4b2290548f651f9997c653441792e971";  // 카카오 로그�
 const APP_URL = location.origin + location.pathname;
 const SLOTS = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [i + 2, `${i + 2} 지인${i + 1}`]));  // 지인 최대 20명
 const TOKEN_KEY = "nara_gh_token";
-const APP_VERSION = "2026-12-20.153823";  // 고칠 때마다 version.json과 같이 올린다 (bump-version.sh)
+const APP_VERSION = "2026-12-20.154354";  // 고칠 때마다 version.json과 같이 올린다 (bump-version.sh)
 
 const $app = document.getElementById("app");
 const params = new URLSearchParams(location.search);
@@ -290,16 +290,17 @@ function amountHint(f) {
 // ───────────── 화면: 공고 (알림 현황, board.js) ─────────────
 async function viewNotices() {
   $app.innerHTML = `<div class="card center"><span class="spinner dark"></span>불러오는 중…</div>`;
-  let list = [], regions = ["경남", "경북", "부산", "울산"];
+  let list = [], regions = ["경남", "경북", "부산", "울산"], exclude = [];
   try { ({ data: list } = await readJson("data/recent.json")); }
   catch (e) { if (e.status !== 404) return showLoadError(e); }
   try {
     const { data: f } = await readJson("data/filters.json");
     if (Array.isArray(f.regions) && f.regions.length) regions = f.regions;
+    if (Array.isArray(f.exclude_keywords)) exclude = f.exclude_keywords;
   } catch { /* 지역은 기본값 */ }
   $app.innerHTML = `<div class="card"><h2>입찰 알림 현황</h2><div id="board" style="margin-top:10px"></div></div>`;
   if (!window.NaraBoard) { document.getElementById("board").textContent = "화면을 불러오지 못했어요. 새로고침해 주세요."; return; }
-  NaraBoard.render(document.getElementById("board"), { items: list, regions, storeKey: "nara_app_board" });
+  NaraBoard.render(document.getElementById("board"), { items: list, regions, exclude, storeKey: "nara_app_board" });
 }
 
 async function viewKeywords() {
@@ -321,7 +322,7 @@ async function viewKeywords() {
     </div>`;
   $app.innerHTML =
     section("keywords", "kw", "검색어", "공고명에 하나라도 들어 있으면 알림을 보내요.", "예: 문화제") +
-    section("exclude_keywords", "ex", "제외어", "공고명에 들어 있으면 알림을 보내지 않아요.", "예: 유지보수") +
+    section("exclude_keywords", "ex", "제외어", "공고명에 들어 있으면 알림을 보내지 않고, [공고] 목록에서도 바로 빠져요.", "예: 유지보수") +
 
     `<p class="muted center">저장하면 다음 알림부터 적용돼요 · 지역·금액은 설정 탭에서</p>`;
   $app.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {

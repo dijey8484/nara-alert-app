@@ -137,7 +137,8 @@
   // el: 그릴 곳, opts: { items, regions(검색 지역), storeKey, now }
   function render(el, opts) {
     injectCss();
-    const items = normalize(opts.items);
+    const ex = (opts.exclude || []).map(String).filter(Boolean);  // 제외 단어가 든 공고는 바로 숨긴다
+    const items = normalize(opts.items).filter(x => !ex.some(w => String(x.title || "").includes(w)));
     const known = (opts.regions || []).filter(r => r && r !== "전국");
     for (const x of items) for (const r of x.regions) if (!known.includes(r)) known.push(r);
     const key = opts.storeKey || "nara_board";
