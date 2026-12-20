@@ -137,7 +137,7 @@ const KAKAO_REST_KEY = "4b2290548f651f9997c653441792e971";  // 카카오 로그�
 const APP_URL = location.origin + location.pathname;
 const SLOTS = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [i + 2, `${i + 2} 지인${i + 1}`]));  // 지인 최대 20명
 const TOKEN_KEY = "nara_gh_token";
-const APP_VERSION = "2026-12-20.140749";  // 고칠 때마다 version.json과 같이 올린다 (bump-version.sh)
+const APP_VERSION = "2026-12-20.141315";  // 고칠 때마다 version.json과 같이 올린다 (bump-version.sh)
 
 const $app = document.getElementById("app");
 const params = new URLSearchParams(location.search);
@@ -518,9 +518,34 @@ async function initRegionCard() {
 }
 
 // ───────────── 공지 ─────────────
+// 카톡 한 개 200자: 서버(kakao_notice.split_text)와 같은 방식으로 몇 개로 나뉘는지 센다
+function kakaoPieces(text, limit = 200) {
+  const paras = text.replace(/\r\n/g, "\n").split("\n\n").map(p => p.replace(/^\n+|\n+$/g, "")).filter(p => p.trim());
+  const pieces = [];
+  for (const p of paras) {
+    if (p.length <= limit) { pieces.push(p); continue; }
+    let cur = "";
+    for (let line of p.split("\n")) {
+      while (line.length > limit) { pieces.push(line.slice(0, limit)); line = line.slice(limit); }
+      if (cur && cur.length + 1 + line.length > limit) { pieces.push(cur); cur = line; }
+      else cur = cur ? cur + "\n" + line : line;
+    }
+    if (cur) pieces.push(cur);
+  }
+  const chunks = [];
+  for (const p of pieces) {
+    if (chunks.length && chunks[chunks.length - 1].length + 2 + p.length <= limit) chunks[chunks.length - 1] += "\n\n" + p;
+    else chunks.push(p);
+  }
+  return chunks.length;
+}
+const countLabel = t => {
+  const n = t.trim().length, k = kakaoPieces(t.trim());
+  return `${n}자 · ${n ? `카톡 ${k}개로 가요` : "비어 있어요"}${n > 200 ? " (200자가 넘으면 나눠서 가요)" : ""}`;
+};
 async function initNoticeCards() {
   const ta = document.getElementById("noticeText"), cnt = document.getElementById("noticeCnt"), msg = document.getElementById("noticeMsg");
-  const count = () => cnt.textContent = `${ta.value.length} / 1000자 (카톡 200자마다 나눠서 가요)`;
+  const count = () => cnt.textContent = countLabel(ta.value) + " · 최대 1000자";
   ta.oninput = count; count();
   const send = async (target, btn) => {
     const text = ta.value.trim();
@@ -542,8 +567,12 @@ async function initNoticeCards() {
   // 새 친구 환영 공지
   const wta = document.getElementById("welcomeText"), wmsg = document.getElementById("welcomeMsg");
   let wsha;
+  const wcnt = document.getElementById("welcomeCnt");
+  const wcount = () => wcnt.textContent = countLabel(wta.value);
+  wta.oninput = wcount;
   try { const r = await readText("data/notice.txt"); wta.value = r.text.trim(); wsha = r.sha; }
   catch (e) { if (e.status !== 404) wmsg.textContent = "불러오지 못했어요: " + e.message; }
+  wcount();
   document.getElementById("welcomeSave").onclick = async e => {
     const btn = e.currentTarget; btn.disabled = true;
     try {
@@ -594,6 +623,7 @@ function viewSettings() {
       <h2>👋 새 친구 환영 공지</h2>
       <p class="desc">친구가 새로 등록하면 자동으로 가는 공지예요.</p>
       <textarea id="welcomeText" maxlength="1000" style="min-height:220px"></textarea>
+      <p class="muted" id="welcomeCnt" style="margin:6px 0 0;font-size:12px"></p>
       <button class="btn block" id="welcomeSave" style="margin-top:10px">저장</button>
       <p class="muted" id="welcomeMsg" style="margin:12px 0 0"></p>
     </div>
