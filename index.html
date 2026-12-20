@@ -143,7 +143,7 @@ const KAKAO_REST_KEY = "4b2290548f651f9997c653441792e971";  // 카카오 로그�
 const APP_URL = location.origin + location.pathname;
 const SLOTS = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [i + 2, `${i + 2} 지인${i + 1}`]));  // 지인 최대 20명
 const TOKEN_KEY = "nara_gh_token";
-const APP_VERSION = "2026-12-20.141457";  // 고칠 때마다 version.json과 같이 올린다 (bump-version.sh)
+const APP_VERSION = "2026-12-20.141643";  // 고칠 때마다 version.json과 같이 올린다 (bump-version.sh)
 
 const $app = document.getElementById("app");
 const params = new URLSearchParams(location.search);
@@ -649,7 +649,7 @@ function viewSettings() {
     </div>
     <div class="card">
       <h2>시험 알림 보내기</h2>
-      <p class="desc">최근 공고로 메일·카톡 알림을 한 번 보내 봐요. (기록은 남기지 않아요)</p>
+      <p class="desc">최근 공고로 <b>내 카톡에만</b> 시험 알림을 보내 봐요. (친구에게는 가지 않고, 기록도 남기지 않아요)</p>
       <button class="btn block ghost" id="testSend">📨 시험 알림 보내기</button>
       <p class="muted" id="testMsg" style="margin-top:10px"></p>
     </div>
@@ -669,9 +669,9 @@ function viewSettings() {
     const btn = e.currentTarget, msg = document.getElementById("testMsg");
     btn.disabled = true; btn.innerHTML = `<span class="spinner dark"></span>보내는 중… (1~2분)`;
     try {
-      const t0 = await dispatch("nara-alert.yml", { test: "true" });
+      const t0 = await dispatch("nara-alert.yml", { test: "true", only: "1" });
       const run = await waitRun("nara-alert.yml", t0, s => msg.textContent = s === "queued" ? "대기 중…" : "실행 중…");
-      msg.textContent = run.conclusion === "success" ? "✅ 보냈어요! 메일과 카톡을 확인해 보세요." : "❌ 실패했어요. Claude에게 알려 주세요.";
+      msg.textContent = run.conclusion === "success" ? "✅ 보냈어요! 내 카톡 '나와의 채팅'을 확인해 보세요." : "❌ 실패했어요. Claude에게 알려 주세요.";
     } catch (err) { msg.textContent = "❌ " + err.message; }
     btn.disabled = false; btn.textContent = "📨 시험 알림 보내기";
   };
