@@ -204,8 +204,9 @@ async function createInvite() {
   return nonce;
 }
 async function useInvite(nonce) {
+  // 먼저 지우고(선점) 성공해야만 등록 진행. 없거나 동시에 바뀌면(409) 실패로 멈춘다.
   const { data, sha } = await readInvites();
-  if (!data[nonce]) return;
+  if (!validNonce(nonce) || !data[nonce]) throw new Error("이미 사용했거나 없는 초대예요. 친구 탭에서 다시 초대해 주세요.");
   delete data[nonce];
   await writeJson(INVITE_FILE, pruneInvites(data), sha, "친구 초대 사용 완료");
 }
@@ -435,11 +436,12 @@ async function viewRegister(code, name, nonce) {
     const btn = e.currentTarget, msg = document.getElementById("regMsg");
     btn.disabled = true; btn.innerHTML = `<span class="spinner"></span>등록 중… (30초~1분)`;
     try {
+      try { await useInvite(nonce); }
+      catch (err) { msg.textContent = "❌ " + err.message + " (잠시 후 다시 눌러 주세요)"; btn.textContent = "다시 시도"; btn.disabled = false; return; }
       const t0 = await dispatch("kakao-setup.yml", { slot: SLOTS[slot], code, name: name || "", redirect: APP_URL });
       const run = await waitRun("kakao-setup.yml", t0, s => msg.textContent = s === "queued" ? "대기 중…" : "카카오와 연결 중…");
       if (run.conclusion === "success") {
         history.replaceState(null, "", APP_URL);
-        try { await useInvite(nonce); } catch {}
         $app.innerHTML = `<div class="card center"><div style="font-size:44px">🎉</div>
           <div class="big">등록 완료!</div>
           <p class="desc">${esc(name || "친구")}님 카톡으로 연결 완료 메시지를 보냈어요.</p>
@@ -450,7 +452,10 @@ async function viewRegister(code, name, nonce) {
           친구에게 초대 링크를 다시 눌러 달라고 해 주세요.`;
         btn.textContent = "등록"; btn.disabled = true;
       }
-    } catch (err) { msg.textContent = "❌ " + err.message; btn.disabled = false; btn.textContent = "다시 시도"; }
+    } catch (err) {
+      msg.innerHTML = "❌ " + esc(err.message) + "<br>초대가 이미 사용 처리됐으니, 친구 탭에서 다시 초대해 주세요.";
+      btn.textContent = "등록";
+    }
   };
 }
 
