@@ -108,6 +108,12 @@
   .notice-item a { display: block; color: var(--ink); font-weight: 700; font-size: 15px; text-decoration: none; margin: 6px 0 4px; line-height: 1.4; }
   .notice-item .meta { font-size: 13px; color: var(--sub); line-height: 1.6; }
   .notice-item .win { font-size: 13px; color: #7e3af2; font-weight: 700; }
+  .notice-item details { margin-top: 6px; font-size: 13px; }
+  .notice-item summary { color: #7e3af2; font-weight: 600; cursor: pointer; }
+  .rank { background: #f6f3ff; border-radius: 10px; padding: 6px 10px; margin-top: 6px; }
+  .rank div { padding: 5px 0; border-top: 1px solid #e9e2fb; line-height: 1.45; }
+  .rank div:first-child { border-top: 0; font-weight: 700; }
+  .rank small { color: var(--sub); }
 </style>
 </head>
 <body>
@@ -137,7 +143,7 @@ const KAKAO_REST_KEY = "4b2290548f651f9997c653441792e971";  // 카카오 로그�
 const APP_URL = location.origin + location.pathname;
 const SLOTS = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [i + 2, `${i + 2} 지인${i + 1}`]));  // 지인 최대 20명
 const TOKEN_KEY = "nara_gh_token";
-const APP_VERSION = "2026-12-20.141315";  // 고칠 때마다 version.json과 같이 올린다 (bump-version.sh)
+const APP_VERSION = "2026-12-20.141457";  // 고칠 때마다 version.json과 같이 올린다 (bump-version.sh)
 
 const $app = document.getElementById("app");
 const params = new URLSearchParams(location.search);
@@ -286,6 +292,20 @@ const TAGS = {
   prespec: ["📋 사전규격", "#0e7c3a", "#e6f4ea"], result: ["🏆 낙찰결과", "#7e3af2", "#f1ebfe"],
 };
 let noticeFilter = "all";
+function rankingHtml(r) {
+  const list = Array.isArray(r.ranking) ? r.ranking : [];
+  if (!list.length) return "";
+  const num = v => Number(v) > 0 ? Number(v) : 0;
+  const row = x => {
+    const sc = [];
+    if (num(x.total_score)) sc.push(`종합 ${num(x.total_score)}점`);
+    if (num(x.tech_score)) sc.push(`기술 ${num(x.tech_score)}`);
+    if (num(x.price_score)) sc.push(`가격 ${num(x.price_score)}`);
+    return `<div>${num(x.rank)}위 ${esc(x.name)} · ${esc(fmtWon(num(x.amount)) || "-")}${num(x.rate) ? ` · ${num(x.rate).toFixed(2)}%` : ""}
+      ${sc.length ? `<br><small>${esc(sc.join(" · "))}</small>` : ""}${x.note ? ` <small>[${esc(x.note)}]</small>` : ""}</div>`;
+  };
+  return `<details><summary>참여 업체 순위 보기 (상위 ${list.length})</summary><div class="rank">${list.map(row).join("")}</div></details>`;
+}
 async function viewNotices() {
   $app.innerHTML = `<div class="card center"><span class="spinner dark"></span>불러오는 중…</div>`;
   let list = [];
@@ -300,7 +320,7 @@ async function viewNotices() {
     const [label, color, bg] = TAGS[x.tag] || ["알림", "#666", "#eee"];
     const r = x.result;
     const info = r
-      ? `<div class="win">낙찰: ${esc(r.winner)} · ${esc(fmtWon(r.win_amount) || "금액 미공개")}${Number(r.rate) > 0 ? ` (${Number(r.rate).toFixed(1)}%)` : ""}${Number(r.bidders) > 0 ? ` · 참여 ${Math.floor(Number(r.bidders))}개사` : ""}</div>`
+      ? `<div class="win">낙찰: ${esc(r.winner)} · ${esc(fmtWon(r.win_amount) || "금액 미공개")}${Number(r.rate) > 0 ? ` (${Number(r.rate).toFixed(1)}%)` : ""}${Number(r.bidders) > 0 ? ` · 참여 ${Math.floor(Number(r.bidders))}개사` : ""}</div>` + rankingHtml(r)
       : `<div class="meta">${esc(fmtWon(x.amount) || "금액 미공개")} · <b style="color:#c81e1e">${x.tag === "prespec" ? "의견마감" : "마감"} ${esc((x.close || "-").slice(0, 16))}</b></div>`;
     return `<div class="notice-item">
       <span class="badge" style="color:${color};background:${bg}">${label}</span>
